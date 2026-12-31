@@ -1,0 +1,103 @@
+\newcommand{\ARMIJO}{before reaching machine precision, the median accepted step is $2.00/L$, 3\% of the steps exceed $2/L$ and the largest is $256/L$.}
+\newcommand{\DETTABLE}{GD 1/L & 1198 & 1198 & 1286\\
+GD + Armijo & 364 & 1085 & 1276\\
+Heavy ball & 113 & 113 & 140\\
+Nesterov & 116 & 116 & 117\\
+Newton & 1 & 20 & 8\\}
+\newcommand{\SIGMASTAR}{3.5\times10^{-5}}
+\newcommand{\SIGMAZERO}{26.1}
+\newcommand{\LAMTABLE}{$1\times10^{-6}$ & 189.6 & 822 & 86 & 0.00025\\
+$3\times10^{-6}$ & 189.5 & 822 & 86 & 0.00078\\
+$1\times10^{-5}$ & 189.5 & 821 & 86 & 0.0025\\
+$3\times10^{-5}$ & 189.3 & 820 & 86 & 0.0078\\
+$1\times10^{-4}$ & 188.7 & 818 & 86 & 0.025\\
+$3\times10^{-4}$ & 186.9 & 809 & 86 & 0.078\\
+$1\times10^{-3}$ & 181.3 & 782 & 85 & 0.24\\
+$3\times10^{-3}$ & 165.8 & 708 & 82 & 0.75\\
+$1\times10^{-2}$ & 130.5 & 541 & 67 & 2.2\\
+$3\times10^{-2}$ & 78.2 & 305 & 56 & 5.8\\
+$1\times10^{-1}$ & 34.9 & 148 & 36 & 13\\
+$3\times10^{-1}$ & 13.2 & 66 & 19 & 26\\
+$1\times10^{0}$ & 5.0 & 25 & 12 & 53\\}
+\newcommand{\TESTRMSEINT}{0.25}
+\newcommand{\BASELINE}{200.1}
+\newcommand{\GENTABLE}{Ridge, $\Phi_{\text{raw}}$ & 14 & 43.87 & 43.97 & 44.28 & 0.951022\\
+Ridge, $\Phi_{\text{int}}$ & 19 & 0.25 & 0.24 & 0.25 & 0.999998\\}
+\newcommand{\LOGTABLE}{GD 1/L & 615 & 3.01\\
+GD + Armijo & 129 & 0.57\\
+Nesterov & 61 & 0.26\\
+Newton & 96 & 0.15\\
+SG $b=$64, decreasing & -- & --\\
+Adam $b=$64 (lr $=$ 0.03) & -- & --\\}
+\newcommand{\ACCADAM}{99.1\%}
+\newcommand{\ACCTEST}{99.55\%}
+\newcommand{\SUMTABLE}{GD 1/L & $O(nd)$ & 366 & 0.801 & 1198 & $0$\\
+GD + Armijo & $O(nd)$ + LS & 269 & 0.672 & 1085 & $3.3\times10^{-19}$\\
+Heavy ball & $O(nd)$ & 80 & 0.167 & 113 & $0$\\
+Nesterov & $O(nd)$ & 57 & 0.110 & 116 & $0$\\
+Newton & $O(nd^2+d^3)$ & 20 & 0.020 & 20 & $0$\\
+SG $b=$1, $\alpha=1/L_{\max}$ & $O(bd)$ & 0.2 & 0.224 & -- & $1.9\times10^{-7}$\\
+SG $b=$1, decreasing & $O(bd)$ & 0.1 & 0.117 & -- & $1.4\times10^{-8}$\\
+SG $b=$64, $\alpha=1/L$ & $O(bd)$ & 0.4 & 0.012 & -- & $3.1\times10^{-8}$\\
+SG $b=$1024, $\alpha=1/L$ & $O(bd)$ & 5.35 & 0.182 & -- & $3.3\times10^{-8}$\\
+AdaGrad $b=$64 (lr $=$ 0.1) & $O(bd)$ & 1.1 & 0.032 & -- & $6.8\times10^{-8}$\\
+RMSProp $b=$64 (lr $=$ 0.003) & $O(bd)$ & 1 & 0.034 & -- & $1.1\times10^{-6}$\\
+Adam $b=$64 (lr $=$ 0.01) & $O(bd)$ & 0.9 & 0.040 & -- & $5.0\times10^{-5}$\\}
+\newcommand{\LEVERS}{vehicle type 0.0058\%, road type 0.0021\%, departure hour 0.0015\%}
+\newcommand{\NPAIRS}{12{,}429}
+\newcommand{\CONSMED}{31.5}
+\newcommand{\CONSIQR}{29.8--34.4}
+\newcommand{\PERUNITONE}{0.186}
+\newcommand{\PERUNITTHIRTY}{0.0148}
+\newcommand{\BEONE}{1.7}
+\newcommand{\BETWO}{3.4}
+\newcommand{\BETHREE}{5.2}
+\newcommand{\MCACC}{99.1\%}
+\newcommand{\MCADAM}{97.5\%}
+\newcommand{\MCEVZERO}{1.9\times10^{-16}}
+\newcommand{\MCEVLAM}{1.0\times10^{-3}}
+\newcommand{\MCL}{0.758}
+\newcommand{\MCTABLE}{GD 1/L & 1316 & 26.97\\
+GD + Armijo & 471 & 29.10\\
+Nesterov & 87 & 4.77\\
+SG $b=$64, decreasing & -- & --\\
+Adam $b=$64 (lr $=$ 0.03) & -- & --\\}
+\newcommand{\MCCONF}{low & 5007 & 21 & 0\\
+medium & 48 & 4895 & 40\\
+high & 0 & 24 & 4965\\}
+\newcommand{\DELAYKAPPA}{3.0}
+\newcommand{\DELAYGD}{14}
+\newcommand{\DELAYNES}{10}
+\newcommand{\DELAYRMSE}{0.022}
+\newcommand{\DELAYSTD}{21.9}
+\newcommand{\DELAYRTWO}{0.999999}
+\newcommand{\DELAYDT}{-7.0}
+\newcommand{\DELAYMEAN}{52.4}
+\newcommand{\DELAYCO}{-1.65}
+\newcommand{\DELAYCOEF}{traffic $70$, rain $10$, stops $0.5$}
+\newcommand{\BCCOST}{865}
+\newcommand{\BCFUEL}{27}
+\newcommand{\BCDRIVER}{73}
+\newcommand{\BCCONSEUR}{696}
+\newcommand{\BCCONSPCT}{45.8}
+\newcommand{\BCROUTE}{$0.1$ & 1.7\% & 5.5\% & -7.0\\
+$0.2$ & 3.4\% & 11.3\% & -14.0\\
+$0.3$ & 5.2\% & 17.4\% & -21.0\\}
+\newcommand{\BCCOTWO}{3.4}
+\newcommand{\BCCOSTTWO}{11.3}
+\newcommand{\BCTHR}{81.6}
+\newcommand{\BCFLAG}{10.2}
+\newcommand{\BCPREC}{1.000}
+\newcommand{\BCREC}{0.998}
+\newcommand{\BCUNFLAG}{57}
+\newcommand{\BCSENS}{1.50 & 20 & 45.7\% & 11.2\%\\
+1.50 & 25 & 46.3\% & 11.6\%\\
+1.50 & 35 & 47.2\% & 12.3\%\\
+1.80 & 20 & 45.0\% & 10.8\%\\
+1.80 & 25 & 45.8\% & 11.3\%\\
+1.80 & 35 & 46.8\% & 11.9\%\\
+2.10 & 20 & 44.5\% & 10.4\%\\
+2.10 & 25 & 45.3\% & 10.9\%\\
+2.10 & 35 & 46.3\% & 11.6\%\\}
+\newcommand{\BCSENSCONS}{44.5--47.2}
+\newcommand{\BCSENSBE}{10.4--12.3}

@@ -41,7 +41,7 @@ pdflatex report.tex && pdflatex report.tex
 |---|---|
 | Conditioning | κ ≈ 3 (raw features, standardized), ≈ 181 (interaction features), 10⁷ to 10¹⁶ without standardization |
 | Iterations to a relative gap of 10⁻¹⁰ | GD 1198, Nesterov 116, heavy ball 113, Newton 1 |
-| Stochastic methods | relative gap 10⁻⁶ in under one pass, plateau at 10⁻⁸ to 10⁻⁵ |
+| Stochastic methods | relative gap 10⁻⁶ in about one pass or less (batch size up to 64), plateau at 10⁻⁸ to 10⁻⁵ |
 | Lasso | selects 6 of 19 features and recovers CO₂ = d·(0.15 + 0.0075·c)·(1 + 0.2·t + 10⁻⁴·e) |
 | Prediction | test RMSE 0.25 (interaction ridge) vs 44.3 (linear) vs 200 (mean) |
 | Classification | binary: 99.55% test accuracy, Newton converges in 10 iterations; 3 classes (softmax): 99.1% |

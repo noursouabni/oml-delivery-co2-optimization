@@ -1,0 +1,589 @@
+{
+ "conditioning": [
+  {
+   "features": "raw",
+   "standardized": true,
+   "d": 14,
+   "L": 1.5142203137812797,
+   "mu": 0.4958374202129336,
+   "kappa": 3.0538645371521365
+  },
+  {
+   "features": "raw",
+   "standardized": false,
+   "d": 14,
+   "L": 2406366.235326504,
+   "mu": 0.08889035969144299,
+   "kappa": 27071172.213494286
+  },
+  {
+   "features": "int",
+   "standardized": true,
+   "d": 19,
+   "L": 4.157549172872617,
+   "mu": 0.02193187743059531,
+   "kappa": 189.56649680490972
+  },
+  {
+   "features": "int",
+   "standardized": false,
+   "d": 19,
+   "L": 317380950309257.3,
+   "mu": 0.025439441481176404,
+   "kappa": 1.2475940186976958e+16
+  }
+ ],
+ "ridge_constants": {
+  "raw": {
+   "L": 1.5152203137812796,
+   "mu": 0.4968374202129336,
+   "kappa": 3.0497306606492915,
+   "Lmax": 25.797190153414927,
+   "fstar": 0.024328387496306187
+  },
+  "int": {
+   "L": 4.158549172872617,
+   "mu": 0.02293187743059531,
+   "kappa": 181.34359846718672,
+   "Lmax": 104.7361221701853,
+   "fstar": 0.00021953166942250533
+  }
+ },
+ "armijo_steps": {
+  "median": 2.0,
+  "share_gt2": 0.027941176470588237,
+  "max": 256.0,
+  "iters": 680
+ },
+ "deterministic_to_1e-10": [
+  {
+   "method": "GD 1/L",
+   "iterations": 1198,
+   "passes": 1198.0,
+   "time_ms": 1286.4468000261695
+  },
+  {
+   "method": "GD + Armijo",
+   "iterations": 364,
+   "passes": 1085.0,
+   "time_ms": 1276.499999952648
+  },
+  {
+   "method": "Heavy ball",
+   "iterations": 113,
+   "passes": 113.0,
+   "time_ms": 140.23390001239022
+  },
+  {
+   "method": "Nesterov",
+   "iterations": 116,
+   "passes": 116.0,
+   "time_ms": 116.83189998802845
+  },
+  {
+   "method": "Newton",
+   "iterations": 1,
+   "passes": 20.0,
+   "time_ms": 8.019400000193855
+  }
+ ],
+ "sg_variance": {
+  "at_w0": 26.053242638048538,
+  "at_wstar": 3.5247005224412445e-05
+ },
+ "stochastic_final_gap": {
+  "SG b=1, $\\alpha=1/L_{max}$": 9.527465399472926e-08,
+  "SG b=1, decreasing": 7.071803206231981e-09,
+  "SG b=64, $\\alpha=1/L$": 1.542451751249791e-08,
+  "SG b=1024, $\\alpha=1/L$": 1.6302757695630787e-08,
+  "Adagrad b=64 (lr=0.1)": 3.4074824253855314e-08,
+  "RMSProp b=64 (lr=0.003)": 5.351358218627026e-07,
+  "Adam b=64 (lr=0.01)": 2.4960636658410946e-05,
+  "GD 1/L (full gradient)": 0.0035107790375066977,
+  "Nesterov (full gradient)": 0.0007892795282573555
+ },
+ "adaptive_lr": {
+  "adagrad": 0.1,
+  "rmsprop": 0.003,
+  "adam": 0.01
+ },
+ "lambda_table": [
+  {
+   "lam": 1e-06,
+   "kappa": 189.55789936951157,
+   "GD_iters": 822,
+   "Nesterov_iters": 86,
+   "val_RMSE": 0.0002464500596171975
+  },
+  {
+   "lam": 3.162277660168379e-06,
+   "kappa": 189.53931200705966,
+   "GD_iters": 822,
+   "Nesterov_iters": 86,
+   "val_RMSE": 0.0007793218810009749
+  },
+  {
+   "lam": 1e-05,
+   "kappa": 189.4805577154214,
+   "GD_iters": 821,
+   "Nesterov_iters": 86,
+   "val_RMSE": 0.0024642158546231883
+  },
+  {
+   "lam": 3.1622776601683795e-05,
+   "kappa": 189.29500108943765,
+   "GD_iters": 820,
+   "Nesterov_iters": 86,
+   "val_RMSE": 0.007790373079605938
+  },
+  {
+   "lam": 0.0001,
+   "kappa": 188.71061651327804,
+   "GD_iters": 818,
+   "Nesterov_iters": 86,
+   "val_RMSE": 0.024613754315539596
+  },
+  {
+   "lam": 0.00031622776601683794,
+   "kappa": 186.88627026412013,
+   "GD_iters": 809,
+   "Nesterov_iters": 86,
+   "val_RMSE": 0.07762134698886662
+  },
+  {
+   "lam": 0.001,
+   "kappa": 181.34359846718672,
+   "GD_iters": 782,
+   "Nesterov_iters": 85,
+   "val_RMSE": 0.24336425741859322
+  },
+  {
+   "lam": 0.0031622776601683794,
+   "kappa": 165.80400637055928,
+   "GD_iters": 708,
+   "Nesterov_iters": 82,
+   "val_RMSE": 0.7499151583964648
+  },
+  {
+   "lam": 0.01,
+   "kappa": 130.51375328403049,
+   "GD_iters": 541,
+   "Nesterov_iters": 67,
+   "val_RMSE": 2.204899842532761
+  },
+  {
+   "lam": 0.03162277660168379,
+   "kappa": 78.22236974865626,
+   "GD_iters": 305,
+   "Nesterov_iters": 56,
+   "val_RMSE": 5.821431632314761
+  },
+  {
+   "lam": 0.1,
+   "kappa": 34.9174413007464,
+   "GD_iters": 148,
+   "Nesterov_iters": 36,
+   "val_RMSE": 12.908150390439706
+  },
+  {
+   "lam": 0.31622776601683794,
+   "kappa": 13.229777785665608,
+   "GD_iters": 66,
+   "Nesterov_iters": 19,
+   "val_RMSE": 25.826712309989006
+  },
+  {
+   "lam": 1.0,
+   "kappa": 5.046862013777326,
+   "GD_iters": 25,
+   "Nesterov_iters": 12,
+   "val_RMSE": 52.65799555204078
+  }
+ ],
+ "generalization": [
+  {
+   "features": "raw",
+   "d": 14,
+   "train_RMSE": 43.867421935172004,
+   "val_RMSE": 43.97159254762265,
+   "test_RMSE": 44.282343270272435,
+   "test_R2": 0.9510221764895369,
+   "dist_to_closed_form": 6.780011452823559e-16
+  },
+  {
+   "features": "int",
+   "d": 19,
+   "train_RMSE": 0.2480616257428569,
+   "val_RMSE": 0.24336425741859857,
+   "test_RMSE": 0.24619757324169786,
+   "test_R2": 0.9999984860698812,
+   "dist_to_closed_form": 6.111776287074757e-15
+  }
+ ],
+ "baseline_test_rmse": 200.09515076980938,
+ "lasso_support": [
+  "distance",
+  "d*c",
+  "d*t",
+  "d*e",
+  "d*c*t",
+  "d*c*e"
+ ],
+ "recovered_coefficients": {
+  "distance": 0.15000000000000016,
+  "d*c": 0.007499999999999993,
+  "d*t": 0.029999999999999912,
+  "d*e": 1.4999999999999878e-05,
+  "d*c*t": 0.0015000000000000026,
+  "d*c*e": 7.500000000000055e-07
+ },
+ "logistic_acc_adam_1epoch": 0.9912666666666666,
+ "logistic_acc_gd10": 0.9910666666666667,
+ "logistic": {
+  "lam": 0.001,
+  "L": 0.3795550784453202,
+  "newton_iters": 10,
+  "test_acc": 0.9955333333333334,
+  "train_acc": 0.9952571428571428,
+  "table": [
+   {
+    "method": "GD 1/L",
+    "passes_to_1e6": 615.0,
+    "time_s_to_1e6": 3.0147660999973596,
+    "final_gap": 1.3877787807814457e-17
+   },
+   {
+    "method": "GD + Armijo",
+    "passes_to_1e6": 129.0,
+    "time_s_to_1e6": 0.5734083999959694,
+    "final_gap": 0.0
+   },
+   {
+    "method": "Nesterov",
+    "passes_to_1e6": 61.0,
+    "time_s_to_1e6": 0.25847780000185594,
+    "final_gap": 0.0
+   },
+   {
+    "method": "Newton",
+    "passes_to_1e6": 96.0,
+    "time_s_to_1e6": 0.15027270000064163,
+    "final_gap": 0.0
+   },
+   {
+    "method": "SG b=64, decreasing",
+    "passes_to_1e6": null,
+    "time_s_to_1e6": null,
+    "final_gap": 0.000558242706037354
+   },
+   {
+    "method": "Adam b=64 (lr=0.03)",
+    "passes_to_1e6": null,
+    "time_s_to_1e6": null,
+    "final_gap": 0.0018316741022239152
+   }
+  ],
+  "lr_adam": 0.03,
+  "norms_lambda0": [
+   12.428206562721154,
+   15.634658541958615,
+   17.87034097868571,
+   19.641375206645517,
+   21.130362032489,
+   22.426629154618926,
+   23.581363008314217,
+   24.626950884881083,
+   25.585338498395966,
+   26.472164657908795,
+   27.29901330764467,
+   28.07473212761951,
+   28.806249491358123,
+   29.499104184587058,
+   30.157801987309295,
+   30.786063366753268,
+   31.387000193417165,
+   31.96324475657716,
+   32.51704586377124,
+   33.050341695832266
+  ],
+  "top_coef": {
+   "cargo": 7.619801633684751,
+   "traffic": 1.5565089506077818,
+   "elev_gain": 1.1681507517687064,
+   "rain": 0.031117981384559363,
+   "stops": -0.02624481102188646,
+   "vehicle_2": -0.02268232539135461
+  }
+ },
+ "multiclass": {
+  "L": 0.7581101568906404,
+  "fstar": 0.19324621483593657,
+  "ev0_min": 1.9253839844318311e-16,
+  "ev_lam_min": 0.0010000000000002175,
+  "lr_adam": 0.03,
+  "table": [
+   {
+    "method": "GD 1/L",
+    "passes_to_1e6": 1316.0,
+    "time_s_to_1e6": 26.974609199925908
+   },
+   {
+    "method": "GD + Armijo",
+    "passes_to_1e6": 471.0,
+    "time_s_to_1e6": 29.104752000002918
+   },
+   {
+    "method": "Nesterov",
+    "passes_to_1e6": 87.0,
+    "time_s_to_1e6": 4.772658400008368
+   },
+   {
+    "method": "SG b=64, decreasing",
+    "passes_to_1e6": null,
+    "time_s_to_1e6": null
+   },
+   {
+    "method": "Adam b=64 (lr=0.03)",
+    "passes_to_1e6": null,
+    "time_s_to_1e6": null
+   }
+  ],
+  "test_acc": 0.9911333333333333,
+  "acc_adam_1epoch": 0.9746666666666667,
+  "confusion": [
+   [
+    5007,
+    21,
+    0
+   ],
+   [
+    48,
+    4895,
+    40
+   ],
+   [
+    0,
+    24,
+    4965
+   ]
+  ]
+ },
+ "summary": [
+  {
+   "method": "GD 1/L",
+   "cost / iteration": "O(nd)",
+   "passes to 1e-6": 366.0,
+   "time to 1e-6 (s)": 0.8009,
+   "passes to 1e-10": 1198.0,
+   "final rel. gap": 0.0
+  },
+  {
+   "method": "GD + Armijo",
+   "cost / iteration": "O(nd) + line search",
+   "passes to 1e-6": 269.0,
+   "time to 1e-6 (s)": 0.6722,
+   "passes to 1e-10": 1085.0,
+   "final rel. gap": 3.254035245035918e-19
+  },
+  {
+   "method": "Heavy ball",
+   "cost / iteration": "O(nd)",
+   "passes to 1e-6": 80.0,
+   "time to 1e-6 (s)": 0.1667,
+   "passes to 1e-10": 113.0,
+   "final rel. gap": 0.0
+  },
+  {
+   "method": "Nesterov",
+   "cost / iteration": "O(nd)",
+   "passes to 1e-6": 57.0,
+   "time to 1e-6 (s)": 0.1103,
+   "passes to 1e-10": 116.0,
+   "final rel. gap": 0.0
+  },
+  {
+   "method": "Newton",
+   "cost / iteration": "O(nd^2 + d^3)",
+   "passes to 1e-6": 20.0,
+   "time to 1e-6 (s)": 0.0201,
+   "passes to 1e-10": 20.0,
+   "final rel. gap": 0.0
+  },
+  {
+   "method": "SG b=1, $\\alpha=1/L_{max}$",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 0.2,
+   "time to 1e-6 (s)": 0.224,
+   "passes to 1e-10": null,
+   "final rel. gap": 1.9063300795442506e-07
+  },
+  {
+   "method": "SG b=1, decreasing",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 0.1,
+   "time to 1e-6 (s)": 0.1166,
+   "passes to 1e-10": null,
+   "final rel. gap": 1.4149819079272961e-08
+  },
+  {
+   "method": "SG b=64, $\\alpha=1/L$",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 0.4,
+   "time to 1e-6 (s)": 0.0123,
+   "passes to 1e-10": null,
+   "final rel. gap": 3.086258565489885e-08
+  },
+  {
+   "method": "SG b=1024, $\\alpha=1/L$",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 5.35,
+   "time to 1e-6 (s)": 0.1817,
+   "passes to 1e-10": null,
+   "final rel. gap": 3.261983756605591e-08
+  },
+  {
+   "method": "Adagrad b=64 (lr=0.1)",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 1.1,
+   "time to 1e-6 (s)": 0.0322,
+   "passes to 1e-10": null,
+   "final rel. gap": 6.817958366335493e-08
+  },
+  {
+   "method": "RMSProp b=64 (lr=0.003)",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 1.0,
+   "time to 1e-6 (s)": 0.0341,
+   "passes to 1e-10": null,
+   "final rel. gap": 1.0707417671807445e-06
+  },
+  {
+   "method": "Adam b=64 (lr=0.01)",
+   "cost / iteration": "O(bd)",
+   "passes to 1e-6": 0.9,
+   "time to 1e-6 (s)": 0.0401,
+   "passes to 1e-10": null,
+   "final rel. gap": 4.9943201545645136e-05
+  }
+ ],
+ "application": {
+  "levers_pct": {
+   "vehicle_type": 0.005804322132217814,
+   "road_type": 0.0020614037934746786,
+   "time_of_day": 0.0015065903297276414
+  },
+  "consolidation_median": 31.49377057482784,
+  "consolidation_iqr": [
+   29.841938602178132,
+   34.363869545580506
+  ],
+  "n_pairs": 12429,
+  "break_even_median": {
+   "0.1": 1.6980027595036515,
+   "0.2": 3.4262915018280187,
+   "0.3": 5.185981379381701
+  },
+  "per_unit_1": 0.18579453072567276,
+  "per_unit_30": 0.01479048746236964
+ },
+ "delay": {
+  "kappa": 3.0497306606492915,
+  "gd_iters": 14,
+  "nesterov_iters": 10,
+  "test_rmse": 0.022148045666309183,
+  "test_r2": 0.9999989914630479,
+  "target_std": 21.942055873912537,
+  "coef": {
+   "traffic": 69.99999999999984,
+   "rain": 9.999999999999966,
+   "stops": 0.5000000000000004
+  },
+  "traffic_delay_change": -6.992983065349856,
+  "traffic_co2_change_pct": -1.65258205629434,
+  "mean_risk": 52.36721785778857
+ },
+ "brief": {
+  "mean_cost": 865.2784735756185,
+  "fuel_share": 0.26578619979304735,
+  "cons_eur": 696.4011880171204,
+  "cons_eur_pct": 45.78683962388036,
+  "route": {
+   "0.1": {
+    "co2": 1.6980027594854619,
+    "cost": 5.485056655152221,
+    "delay": -6.992983065349856
+   },
+   "0.2": {
+    "co2": 3.426291501864398,
+    "cost": 11.273657853553232,
+    "delay": -13.985966130699717
+   },
+   "0.3": {
+    "co2": 5.185981379372606,
+    "cost": 17.410111002618578,
+    "delay": -20.978949196049577
+   }
+  },
+  "flag_thr": 81.63533299501272,
+  "flag_share": 0.10233333333333333,
+  "flag_prec": 1.0,
+  "flag_rec": 0.9980494148244473,
+  "unflag": 0.5739413680781759,
+  "sens": [
+   {
+    "fuel_eur_per_L": 1.5,
+    "driver_eur_per_h": 20,
+    "consolidation_saving_pct": 45.65351972932121,
+    "cost_break_even_detour_pct": 11.185337332744894
+   },
+   {
+    "fuel_eur_per_L": 1.5,
+    "driver_eur_per_h": 25,
+    "consolidation_saving_pct": 46.34619484201005,
+    "cost_break_even_detour_pct": 11.642005545172651
+   },
+   {
+    "fuel_eur_per_L": 1.5,
+    "driver_eur_per_h": 35,
+    "consolidation_saving_pct": 47.224893244481144,
+    "cost_break_even_detour_pct": 12.263354719425479
+   },
+   {
+    "fuel_eur_per_L": 1.8,
+    "driver_eur_per_h": 20,
+    "consolidation_saving_pct": 45.0249620787675,
+    "cost_break_even_detour_pct": 10.775814695580266
+   },
+   {
+    "fuel_eur_per_L": 1.8,
+    "driver_eur_per_h": 25,
+    "consolidation_saving_pct": 45.78683962388036,
+    "cost_break_even_detour_pct": 11.273657853553232
+   },
+   {
+    "fuel_eur_per_L": 1.8,
+    "driver_eur_per_h": 35,
+    "consolidation_saving_pct": 46.77225492595758,
+    "cost_break_even_detour_pct": 11.94540611800221
+   },
+   {
+    "fuel_eur_per_L": 2.1,
+    "driver_eur_per_h": 20,
+    "consolidation_saving_pct": 44.45134353932162,
+    "cost_break_even_detour_pct": 10.413063544774559
+   },
+   {
+    "fuel_eur_per_L": 2.1,
+    "driver_eur_per_h": 25,
+    "consolidation_saving_pct": 45.27040894780329,
+    "cost_break_even_detour_pct": 10.930649022384387
+   },
+   {
+    "fuel_eur_per_L": 2.1,
+    "driver_eur_per_h": 35,
+    "consolidation_saving_pct": 46.34619484201005,
+    "cost_break_even_detour_pct": 11.642005545172651
+   }
+  ]
+ }
+}

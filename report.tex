@@ -1,0 +1,614 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,array,multirow}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{remark}\newtheorem*{remark}{Remark}
+\newcommand{\R}{\mathbb{R}}
+\input{results.tex}
+\newcommand{\hd}[1]{\begin{tabular}[b]{@{}c@{}}#1\end{tabular}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\prox}{prox}
+\DeclareMathOperator{\sign}{sign}
+
+\title{Optimization for Machine Learning applied to Delivery Emissions:\\
+\large Losses, Conditioning and First-Order Methods for CO$_2$ Prediction}
+\author{Nour SOUABNI\\[2pt]
+\small Optimization for Machine Learning, Universit\'e Paris Dauphine - PSL\\
+\small Professor: Slim AYADI}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study the training of CO$_2$-emission models for delivery logistics as a numerical optimization problem. On a dataset
+of 100{,}000 deliveries, we formulate four convex learning problems (ridge regression, Lasso, $\ell_2$-regularized
+logistic regression and multiclass softmax regression), derive their gradients, Hessians and smoothness and strong-convexity constants, and analyse how
+feature scaling, feature design and regularization determine the condition number $\kappa$. We implement from scratch
+gradient descent (constant step and Armijo line search), heavy-ball and Nesterov acceleration, Newton's method,
+stochastic gradient (single-sample, mini-batch, constant and decreasing steps), AdaGrad, RMSProp, Adam, the subgradient
+method, ISTA and FISTA. We compare them through convergence curves against iterations, passes over the data and
+wall-clock time. The observed rates match the theory: gradient descent needs a number of iterations proportional to
+$\kappa$, accelerated methods about $\sqrt{\kappa}$, and stochastic methods make very fast initial progress but stall at a noise
+floor. The $\ell_1$-regularized model, solved by proximal methods, selects 6 of 19 features and reveals the exact emission
+formula behind the data. The trained models are finally used for delivery decisions: consolidating partial loads saves
+about 31\% of predicted emissions, while vehicle type, road type and departure time have no effect in this dataset. A second regression model predicts
+the delay risk, and an explicit cost model shows a genuine trade-off between cost and emissions in route planning.
+\end{abstract}
+
+\tableofcontents
+
+%======================================================================
+\section{Introduction}
+
+Road freight is a large source of greenhouse-gas emissions, and delivery planning (which loads to combine, which route to
+take, when to leave) is a lever to reduce them \cite{mckinnon}. A data-driven approach first \emph{learns} a model of emissions
+from historical deliveries and then uses it to compare decisions. In this project, the learning step is the main object
+of study. Training a model means solving
+\begin{equation}\label{eq:erm}
+\min_{w\in\R^d} \; f(w) = \frac1n\sum_{i=1}^n f_i(w) \;\big(+\, h(w)\big),
+\end{equation}
+where $f_i$ is the loss on delivery $i$ and $h$ a possibly non-smooth regularizer. We ask:
+\begin{itemize}
+\item which loss functions to use and which mathematical properties (convexity, differentiability, smoothness,
+conditioning) they have;
+\item how gradient-based algorithms behave on them, in theory and in practice;
+\item how these algorithms compare in convergence speed, final precision and computational cost;
+\item what the trained models say about delivery decisions.
+\end{itemize}
+All algorithms are implemented in NumPy (no optimization library is used). The accompanying notebook reproduces every
+number and figure.
+
+%======================================================================
+\section{Data and preparation}\label{sec:data}
+
+\paragraph{Dataset.} The file \texttt{logistics\_co2\_dataset.csv} contains 100{,}000 deliveries and 19 columns, with no missing
+values and no duplicates: coordinates of origin and destination, distance $d$ (km), average speed, traffic index
+$t\in[0,1]$, elevation gain $e$ and loss, cargo weight $c\in[1,30]$, vehicle type and road type (codes 0/1/2), temperature,
+rain indicator, number of stops, departure hour, and three outcomes: \texttt{co2\_emission} (target), \texttt{travel\_time} and
+\texttt{delay\_risk}. Units are not documented.
+
+\paragraph{Leakage.} A model used for dispatch may only use information available before departure. We verified that
+\texttt{travel\_time} $=60\,d/\text{speed}\cdot(1+t)$ (maximum relative error $8\times10^{-16}$) and
+\texttt{delay\_risk} $=70\,t+10\,\text{rain}+0.5\,\text{stops}$ (maximum error $3\times10^{-14}$). These columns are deterministic
+outcomes and are excluded, as is the realised average speed. The coordinates are also left out: the recorded distance is
+uncorrelated with the great-circle distance between them, so they carry no route information.
+
+\paragraph{Features.} We use two feature maps:
+\begin{itemize}
+\item $\Phi_{\text{raw}}$ ($d=14$): distance, cargo, traffic, elevation gain and loss, temperature, rain, stops,
+$\sin$/$\cos$ of the departure hour, one-hot vehicle type and road type (one reference category dropped);
+\item $\Phi_{\text{int}}$ ($d=19$): $\Phi_{\text{raw}}$ plus the products $dc$, $dt$, $de$, $dct$, $dce$.
+\end{itemize}
+Figure~\ref{fig:eda} motivates the products: emissions grow with distance, with a slope that depends on cargo and traffic,
+so the target is multiplicative in distance. The data are randomly split into training (70{,}000), validation (15{,}000) and
+test (15{,}000) sets (seed 42). Features are standardized with training statistics, and the target is centred and divided by its
+standard deviation ($s_y\approx200.8$), so no intercept is needed and objective values are dimensionless.
+
+\begin{figure}[h]
+\centering\includegraphics[width=.92\linewidth]{figures/eda.pdf}
+\caption{Left: emissions against distance, coloured by cargo weight (6{,}000 training deliveries). Right: mean emission per km
+against traffic index.}\label{fig:eda}
+\end{figure}
+
+%======================================================================
+\section{Formalization and mathematical analysis}\label{sec:formal}
+
+Let $X\in\R^{n\times d}$ have rows $a_i^\top$ and let $y\in\R^n$.
+
+\subsection{Loss functions}
+\paragraph{(P1) Ridge regression.} Squared loss with $\ell_2$ regularization:
+\[
+f(w)=\frac1{2n}\|Xw-y\|_2^2+\frac\lambda2\|w\|_2^2,\qquad
+\nabla f(w)=\frac1nX^\top(Xw-y)+\lambda w,\qquad \nabla^2 f(w)=\frac1nX^\top X+\lambda I.
+\]
+\paragraph{(P2) Lasso.} Squared loss with $\ell_1$ regularization: $F(w)=g(w)+\lambda_1\|w\|_1$ with
+$g(w)=\frac1{2n}\|Xw-y\|_2^2$.
+\paragraph{(P3) Logistic regression.} For labels $y_i\in\{-1,1\}$ and $\sigma(z)=1/(1+e^{-z})$:
+\[
+f(w)=\frac1n\sum_{i=1}^n\log\big(1+e^{-y_ia_i^\top w}\big)+\frac\lambda2\|w\|^2,\quad
+\nabla f(w)=-\frac1n\sum_{i=1}^n\sigma(-y_ia_i^\top w)\,y_ia_i+\lambda w,
+\]
+\[
+\nabla^2f(w)=\frac1nX^\top D(w)X+\lambda I,\qquad D(w)=\mathrm{diag}\big(\sigma(a_i^\top w)(1-\sigma(a_i^\top w))\big).
+\]
+\paragraph{(P4) Softmax regression.} For $K$ classes, $W\in\R^{p\times K}$, scores $z_i=W^\top a_i$ and probabilities
+$\pi_i=\mathrm{softmax}(z_i)$:
+\[
+f(W)=\frac1n\sum_{i=1}^n\Big(\log\sum_{k=1}^Ke^{z_{ik}}-z_{i,y_i}\Big)+\frac\lambda2\|W\|_F^2,\qquad
+\nabla f(W)=\frac1nX^\top(\Pi-Y)+\lambda W,
+\]
+where $\Pi$ stacks the $\pi_i^\top$ and $Y$ the one-hot labels.
+
+All gradients were checked against central finite differences (relative error below $3\times10^{-9}$).
+
+\subsection{Properties}
+
+\begin{proposition}[Smoothness and strong convexity]\label{prop:const}
+Let $\lambda_{\max}$ and $\lambda_{\min}$ be the extreme eigenvalues of $X^\top X/n$.
+\begin{enumerate}
+\item (P1) is $L$-smooth and $\mu$-strongly convex with $L=\lambda_{\max}+\lambda$ and $\mu=\lambda_{\min}+\lambda$.
+\item (P3) is convex and $L$-smooth with $L\le\lambda_{\max}/4+\lambda$, and $\lambda$-strongly convex when $\lambda>0$.
+\item (P2) is convex but not differentiable at points with $w_j=0$.
+\item (P4) is convex and $L$-smooth with $L\le\lambda_{\max}/2+\lambda$, and $\lambda$-strongly convex when $\lambda>0$. For $\lambda=0$ it is
+\emph{never} strictly convex.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) The Hessian is constant and $\mu I\preceq\nabla^2f\preceq LI$. (2) Since $0<\sigma(1-\sigma)\le\frac14$,
+$\lambda I\preceq\nabla^2f(w)\preceq(\lambda_{\max}/4+\lambda)I$ for all $w$. (3) $g$ is a convex quadratic and $\|\cdot\|_1$ is a
+norm, hence convex. Its subdifferential is $\partial|w_j|=\{\sign(w_j)\}$ if $w_j\neq0$ and $[-1,1]$ if $w_j=0$.
+(4) The Hessian of the log-sum-exp is $\mathrm{diag}(\pi)-\pi\pi^\top$, which satisfies $0\preceq\mathrm{diag}(\pi)-\pi\pi^\top\preceq\frac12I$,
+hence $\nabla^2f=\frac1n\sum_i(\mathrm{diag}(\pi_i)-\pi_i\pi_i^\top)\otimes a_ia_i^\top+\lambda I$ lies between $\lambda I$ and
+$(\lambda_{\max}/2+\lambda)I$. Adding the same vector $v$ to every column of $W$ adds $a_i^\top v$ to every score, which leaves $\pi_i$
+unchanged; so for $\lambda=0$, $f$ is constant along a $p$-dimensional subspace and its minimizers are not unique.
+\end{proof}
+
+\begin{proposition}[Existence and uniqueness]\label{prop:exist}
+If $f$ is $\mu$-strongly convex ($\mu>0$), it is coercive and has a unique minimizer $w^*$. Without regularization, if the data
+are linearly separable ($\exists\,\bar w$ with $y_ia_i^\top\bar w>0$ for all $i$), the logistic loss has no minimizer.
+\end{proposition}
+\begin{proof}
+Strong convexity gives $f(w)\ge f(0)+\nabla f(0)^\top w+\frac\mu2\|w\|^2\to\infty$, so a minimizer exists, and strict convexity makes it
+unique. In the separable case, $f(s\bar w)=\frac1n\sum_i\log(1+e^{-s\,y_ia_i^\top\bar w})\to0$ as $s\to\infty$, while $f>0$ everywhere:
+the infimum $0$ is not attained.
+\end{proof}
+
+\begin{proposition}[Linear rate of gradient descent]\label{prop:gd}
+If $f$ is $L$-smooth and $\mu$-strongly convex, gradient descent with $\alpha=1/L$ satisfies
+$f(w_k)-f^*\le(1-1/\kappa)^k\,(f(w_0)-f^*)$, with $\kappa=L/\mu$.
+\end{proposition}
+\begin{proof}
+By $L$-smoothness (descent lemma), $f(w_{k+1})\le f(w_k)-\frac1{2L}\|\nabla f(w_k)\|^2$. Strong convexity implies the
+Polyak--\L{}ojasiewicz inequality $\|\nabla f(w)\|^2\ge2\mu(f(w)-f^*)$. Combining both gives
+$f(w_{k+1})-f^*\le(1-\mu/L)(f(w_k)-f^*)$.
+\end{proof}
+
+Hence $O(\kappa\log(1/\varepsilon))$ iterations are needed to reach precision $\varepsilon$, against $O(\sqrt\kappa\log(1/\varepsilon))$ for
+accelerated methods \cite{nesterov}. For ridge regression, $\kappa(\lambda)=(\lambda_{\max}+\lambda)/(\lambda_{\min}+\lambda)$ decreases with
+$\lambda$: regularization improves conditioning.
+
+\paragraph{Optimality for the Lasso.} $w^*$ minimizes $F$ iff $0\in\nabla g(w^*)+\lambda_1\partial\|w^*\|_1$, i.e.
+$\nabla_jg(w^*)=-\lambda_1\sign(w^*_j)$ if $w^*_j\neq0$ and $|\nabla_jg(w^*)|\le\lambda_1$ otherwise. In particular $w^*=0$ as soon as
+$\lambda_1\ge\lambda_1^{\max}=\|X^\top y\|_\infty/n$, which is the starting point of the regularization path in Section~\ref{sec:lasso}.
+
+\subsection{Conditioning of the CO$_2$ problems}
+
+Table~\ref{tab:cond} gives the constants of the ridge problems. After standardization, $\Phi_{\text{raw}}$ is very well conditioned.
+The interaction features are strongly correlated with distance, which multiplies $\kappa$ by about 60. Without standardization,
+features range from $10^{-1}$ (traffic) to $10^{6}$ ($d\cdot c\cdot e$): $\kappa$ reaches $10^7$, and $10^{16}$ (numerically singular) with
+the interactions. Standardization thus acts as a diagonal preconditioner. Unless stated otherwise, the experiments use
+$\Phi_{\text{int}}$ with $\lambda=10^{-3}$, for which $L=4.159$, $\mu=0.0229$, $\kappa=181$, $L_{\max}=\max_i\|a_i\|^2+\lambda=104.7$ and
+$f^*=2.195\times10^{-4}$.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lcrrrr}\toprule
+Features & Standardized & $d$ & $\lambda_{\max}$ & $\lambda_{\min}$ & $\kappa$ ($\lambda=0$)\\\midrule
+$\Phi_{\text{raw}}$ & yes & 14 & 1.514 & 0.496 & 3.05\\
+$\Phi_{\text{raw}}$ & no & 14 & $2.41\times10^{6}$ & 0.089 & $2.71\times10^{7}$\\
+$\Phi_{\text{int}}$ & yes & 19 & 4.158 & 0.0219 & 189.6\\
+$\Phi_{\text{int}}$ & no & 19 & $3.17\times10^{14}$ & 0.0254 & $1.25\times10^{16}$\\\bottomrule
+\end{tabular}
+\caption{Spectrum of $X^\top X/n$ on the training set and resulting condition number.}\label{tab:cond}
+\end{table}
+
+%======================================================================
+\section{Algorithms}\label{sec:algo}
+
+All methods start from $w_0=0$ and record the objective after each iteration (or each tenth of an epoch for stochastic methods).
+We measure cost in \emph{passes over the data}: a full gradient or function evaluation counts 1, a mini-batch of size $b$ counts $b/n$,
+and a Hessian about $d$. Times exclude logging. Table~\ref{tab:algos} summarizes the methods and their theoretical guarantees
+\cite{nesterov,bottou,wright}.
+
+\begin{table}[h]\centering\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{p{3.0cm}p{7.2cm}p{4.3cm}}\toprule
+Method & Iteration & Guarantee ($\mu$-strongly convex, $L$-smooth)\\\midrule
+Gradient descent & $w_{k+1}=w_k-\alpha\nabla f(w_k)$, $\alpha=1/L$ & $(1-1/\kappa)^k$\\
+GD + Armijo & backtracking from $2\alpha_{k-1}$ until $f(w_k-\alpha g_k)\le f(w_k)-c\,\alpha\|g_k\|^2$, $c=10^{-4}$ & linear, $L$ not needed\\
+Heavy ball \cite{polyak} & $w_{k+1}=w_k-\alpha\nabla f(w_k)+\beta(w_k-w_{k-1})$, $\alpha=\frac{4}{(\sqrt L+\sqrt\mu)^2}$, $\beta=\big(\frac{\sqrt\kappa-1}{\sqrt\kappa+1}\big)^2$ & $(1-1/\sqrt\kappa)^k$ on quadratics\\
+Nesterov & $w_{k+1}=v_k-\frac1L\nabla f(v_k)$, $v_{k+1}=w_{k+1}+\frac{\sqrt\kappa-1}{\sqrt\kappa+1}(w_{k+1}-w_k)$ & $(1-1/\sqrt\kappa)^k$\\
+Newton \cite{nocedal} & $w_{k+1}=w_k-\alpha_k[\nabla^2f(w_k)]^{-1}\nabla f(w_k)$, Armijo on $\alpha_k$ & local quadratic; 1 step on a quadratic\\
+Stochastic gradient \cite{robbins} & $w_{k+1}=w_k-\alpha_k\frac1b\sum_{i\in S_k}\nabla f_i(w_k)$, random reshuffling & $\alpha$ const.: linear to a neighbourhood $O(\alpha\sigma_*^2)$; $\alpha_k\propto1/k$: $O(1/k)$\\
+AdaGrad / RMSProp / Adam \cite{adagrad,adam} & coordinate-wise steps $\alpha\,\hat m_k/(\sqrt{\hat v_k}+\epsilon)$ & adaptive, no $L$ needed\\
+Subgradient & $w_{k+1}=w_k-\frac{\alpha_0}{\sqrt{k+1}}\,(\nabla g(w_k)+\lambda_1\sign(w_k))$ & $O(1/\sqrt k)$\\
+ISTA & $w_{k+1}=\prox_{\lambda_1\|\cdot\|_1/L}\big(w_k-\frac1L\nabla g(w_k)\big)$ & $O(1/k)$\\
+FISTA \cite{fista} & ISTA step at $v_k=w_k+\frac{t_{k-1}-1}{t_k}(w_k-w_{k-1})$, $t_{k+1}=\frac{1+\sqrt{1+4t_k^2}}2$ & $O(1/k^2)$\\\bottomrule
+\end{tabular}
+\caption{Implemented algorithms. $\prox_{\tau\|\cdot\|_1}(z)_j=\sign(z_j)\max(|z_j|-\tau,0)$ is soft-thresholding.}\label{tab:algos}
+\end{table}
+
+For stochastic gradient with a single sample we use $\alpha=1/L_{\max}$ (the largest per-example smoothness constant). For mini-batches
+we use $\alpha=1/L$, and the decreasing schedule is $\alpha_k=\alpha_0/(1+k/K)$, with $K$ the number of iterations per epoch. The learning
+rates of the adaptive methods are tuned on a grid $\{3\cdot10^{-1},10^{-1},\dots,10^{-3}\}$ by the objective reached after two epochs.
+
+%======================================================================
+\section{Experiments on ridge regression}\label{sec:ridge}
+
+The reference value $f^*=f(w^*)$ is computed from the closed-form solution
+\[ w^*=\Big(\tfrac1nX^\top X+\lambda I\Big)^{-1}\tfrac1nX^\top y, \qquad \|\nabla f(w^*)\|\approx3\times10^{-16}. \]
+
+\subsection{Step size of gradient descent}
+Figure~\ref{fig:step} (left) confirms Proposition~\ref{prop:gd}. After a fast initial phase, the decrease is linear and always faster than the
+worst-case bound $(1-1/\kappa)^k$. Larger steps help as long as $\alpha<2/L$, and $\alpha=2.02/L$ diverges along the top eigenvector. The Armijo
+line search (right) needs no knowledge of $L$ and adapts the step to the local curvature: \ARMIJO{} Its occasional long steps along
+flat directions produce the sudden drops. It needs fewer iterations, but every iteration costs about three passes over the data
+instead of one.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/gd_stepsize.pdf}
+\caption{Gradient descent on ridge regression ($\Phi_{\text{int}}$, $\lambda=10^{-3}$). Left: constant steps. Right: constant step $1/L$ vs.\
+Armijo backtracking (grey: accepted step $\times L$).}\label{fig:step}
+\end{figure}
+
+\subsection{Conditioning}
+Figure~\ref{fig:cond} isolates the effect of $\kappa$. On raw (unstandardized) features, GD with the safe step $1/L$ makes almost no progress:
+the step is dictated by the distance column, which has the largest scale. After standardization, the same problem is solved to machine
+precision in about 30 iterations. With interaction features ($\kappa\approx181$), GD needs 50 to 90 times more
+iterations than with $\Phi_{\text{raw}}$ ($\kappa\approx3$), depending on the target precision. This is the order of magnitude given by the ratio of
+the condition numbers (about 60).
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/conditioning.pdf}
+\caption{Effect of conditioning on gradient descent. Left: raw features with and without standardization ($\lambda=0$). Right: $\Phi_{\text{raw}}$
+vs.\ $\Phi_{\text{int}}$, both standardized.}\label{fig:cond}
+\end{figure}
+
+\subsection{Acceleration and second-order information}
+Figure~\ref{fig:det} and Table~\ref{tab:det} compare deterministic methods. Heavy ball and Nesterov follow the accelerated rate
+$(1-1/\sqrt\kappa)^k$ and need about 10 times fewer iterations than GD ($\sqrt\kappa\approx13$), at the same cost per iteration. Newton's method
+solves the quadratic in a single step, but this step forms and factorizes the Hessian ($O(nd^2+d^3)$). This is cheap for $d=19$ but would not
+scale to high dimension.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/deterministic.pdf}
+\caption{Deterministic methods on ridge regression, against iterations (left) and time (right).}\label{fig:det}
+\end{figure}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrr}\toprule
+Method & Iterations & Passes & Time (ms)\\\midrule
+\DETTABLE
+\bottomrule\end{tabular}
+\caption{Cost to reach a relative gap $(f(w_k)-f^*)/(f(w_0)-f^*)\le10^{-10}$.}\label{tab:det}
+\end{table}
+
+\subsection{Stochastic and adaptive methods}\label{sec:sg}
+Figure~\ref{fig:sg} compares the methods per pass over the data. For the cost of one full gradient, SG performs $n/b$ updates and reaches a
+relative gap of $10^{-6}$ within 0.1--0.4 epochs for $b\le64$ (about 5 epochs for $b=1024$), whereas GD and Nesterov have made a single step.
+
+With a constant step, SG only converges to a neighbourhood of $w^*$, whose size is proportional to $\alpha\,\sigma_*^2$, where
+$\sigma_*^2=\frac1n\sum_i\|\nabla f_i(w^*)\|^2$ \cite{bottou}. The interaction model almost interpolates the data ($f^*\approx2\times10^{-4}$), and
+$\sigma_*^2=\SIGMASTAR$ against $\SIGMAZERO$ at $w_0$. The noise floor is therefore very low ($\approx10^{-7}$). A decreasing step lowers it
+further, at a sublinear rate.
+
+Larger batches reduce the variance but make fewer updates per epoch. AdaGrad behaves like tuned SG, because its growing denominator acts as a
+decreasing step. RMSProp and Adam keep normalized steps of size about the learning rate even when gradients become tiny, so they plateau higher
+and oscillate. In wall-clock time, vectorized mini-batches ($b=64$) are the fastest; with $b=1$, the Python loop overhead dominates. No
+stochastic run reaches a relative gap of $10^{-10}$.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/stochastic.pdf}
+\caption{Stochastic and adaptive methods (10 epochs) against full-gradient methods, per pass over the data (left) and in time (right).
+Tuned learning rates: AdaGrad $0.1$, RMSProp $0.003$, Adam $0.01$.}\label{fig:sg}
+\end{figure}
+
+\subsection{Regularization: statistical versus optimization cost}
+Table~\ref{tab:lam} and Figure~\ref{fig:lam} vary $\lambda$. The number of GD iterations is almost exactly proportional to $\kappa(\lambda)$
+(about $4.3\,\kappa$; the worst-case bound $\kappa\log(10^8)$ has the same slope but is pessimistic), and the Nesterov count is proportional to
+$\sqrt\kappa$. Because the target is noise-free, shrinkage only adds bias: the validation error grows with $\lambda$. We keep $\lambda=10^{-3}$, which
+guarantees strong convexity with an explicit margin while keeping the validation RMSE at $0.24$ (target standard deviation: 200).
+For these runs the gradient is computed from the precomputed Gram matrix $X^\top X/n$, which gives the same iterates at $O(d^2)$ cost per iteration.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/lambda.pdf}
+\caption{Left: iterations to a relative gap $10^{-8}$ as a function of $\lambda$. Right: validation RMSE of $w^*(\lambda)$.}\label{fig:lam}
+\end{figure}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{rrrrr}\toprule
+$\lambda$ & $\kappa$ & GD iterations & Nesterov iterations & Validation RMSE\\\midrule
+\LAMTABLE
+\bottomrule\end{tabular}
+\caption{Conditioning, iteration counts (relative gap $10^{-8}$) and validation error as functions of $\lambda$.}\label{tab:lam}
+\end{table}
+
+\subsection{Generalization}
+Table~\ref{tab:gen} reports the errors of the models trained with Nesterov's method, which match the closed-form solutions up to
+$10^{-14}$. The linear model on $\Phi_{\text{raw}}$ explains 95\% of the variance. The interaction model is almost exact (test RMSE \TESTRMSEINT, for a
+target whose standard deviation is 200).
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrr}\toprule
+Model & $d$ & Train RMSE & Validation RMSE & Test RMSE & Test $R^2$\\\midrule
+Mean of training target & 0 & -- & -- & \BASELINE & 0\\
+\GENTABLE
+\bottomrule\end{tabular}
+\caption{Prediction errors in CO$_2$ units ($\lambda=10^{-3}$).}\label{tab:gen}
+\end{table}
+
+%======================================================================
+\section{Lasso: non-smooth optimization and sparse recovery}\label{sec:lasso}
+
+Figure~\ref{fig:lasso} (left) compares three methods for the Lasso \cite{tibshirani} with $\lambda_1=10^{-3}$ on $\Phi_{\text{int}}$. $F^*$ is computed by running FISTA for 20{,}000
+iterations. The subgradient method, which requires decreasing steps, is the slowest. ISTA converges like gradient descent and is linear here,
+because $g$ is strongly convex. FISTA accelerates it but is not monotone (the ripples). The regularization path (right), computed by warm-started
+FISTA from $\lambda_1^{\max}$ downwards, shows that only six features ever enter the model: distance and the five distance products. Vehicle type,
+road type, hour, weather and stops are discarded at every $\lambda_1$.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/lasso.pdf}
+\caption{Left: subgradient, ISTA and FISTA on the Lasso. Right: regularization path (bold: selected features).}\label{fig:lasso}
+\end{figure}
+
+Refitting least squares on these six features (with Nesterov's method) and converting the coefficients back to original units gives
+\begin{align*}
+\widehat{\mathrm{CO}_2}&=0.15\,d+0.0075\,dc+0.03\,dt+1.5\cdot10^{-5}\,de+0.0015\,dct+7.5\cdot10^{-7}\,dce\\
+&= d\,(0.15+0.0075\,c)\,(1+0.2\,t+10^{-4}\,e),
+\end{align*}
+with a test RMSE of $9\times10^{-13}$. The $\ell_1$ penalty thus recovers the exact, noise-free formula that generated the target. It also
+shows that, in this dataset, vehicle type, road type and departure time have no influence on emissions.
+
+%======================================================================
+\section{Classification}\label{sec:logit}
+
+\subsection{Binary classification: regularized logistic regression}
+
+\paragraph{Task.} We flag \emph{high-intensity} deliveries, whose emissions per km exceed the training median ($y_i=+1$), from the
+standardized $\Phi_{\text{raw}}$ features plus an intercept ($d=15$). This is a screening rule a dispatcher could apply before departure.
+The intensity $(0.15+0.0075c)(1+0.2t+10^{-4}e)$ is increasing in $c$, $t$ and $e$ and its level sets are only slightly curved, so the
+classes are \emph{almost} linearly separable, but not exactly.
+
+Figure~\ref{fig:logit} (left) shows the case $\lambda=0$, which is close to the separable situation of Proposition~\ref{prop:exist}: the
+norm of the GD iterates is still growing after 10{,}000 iterations. Since the classes are not exactly separable, a minimizer does exist, but
+it is very far from the origin and badly conditioned: Newton's method finds it at $\|w^*\|\approx96$, with $f^*\approx0.0105$, 323 of the
+70{,}000 training points misclassified and $\lambda_{\min}(\nabla^2f(w^*))\approx1.1\times10^{-6}$. With $\lambda=10^{-3}$ the problem has a unique solution, computed by
+Newton's method in 10 iterations ($\|\nabla f(w^*)\|\approx4\times10^{-18}$). Here $L=0.380$, while the curvature at the solution is only
+$\lambda_{\min}(\nabla^2f(w^*))=3.0\times10^{-3}$.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/logistic.pdf}
+\caption{Logistic regression. Left: $\lambda=0$, norm of the iterates (blue) and loss (red). Centre and right: $\lambda=10^{-3}$, convergence per pass
+and in time.}\label{fig:logit}
+\end{figure}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrr}\toprule
+Method & Passes to relative gap $10^{-6}$ & Time (s)\\\midrule
+\LOGTABLE
+\bottomrule\end{tabular}
+\caption{Logistic regression ($\lambda=10^{-3}$): cost to reach a relative gap $10^{-6}$.}\label{tab:logit}
+\end{table}
+
+Table~\ref{tab:logit} confirms that GD is slow on this ill-conditioned problem. Nesterov's method is about ten times faster. It oscillates
+because it uses the lower bound $\mu=\lambda$, which makes its momentum too large. Newton's method converges quadratically: each iteration costs
+about $d+1=16$ passes, yet it is the fastest method in time, because the loss is smooth and the Hessian is only $15\times15$. Stochastic methods
+stall at a relative gap of about $10^{-3}$, but this is enough for classification: after one epoch of Adam, the test accuracy is already
+\ACCADAM. The optimal classifier reaches a test accuracy of \ACCTEST{} (majority baseline 50\%). Its largest coefficients are cargo
+(7.6), traffic (1.6) and elevation gain (1.2), consistent with the Lasso.
+
+\subsection{Multiclass classification: softmax regression}
+
+\paragraph{Task.} Deliveries are split into three emission-intensity classes (low, medium, high) by the terciles of CO$_2$ per km on the
+training set. We use the same features ($p=15$) and $\lambda=10^{-3}$, so there are $45$ parameters and $L=\MCL$.
+
+\paragraph{Uniqueness.} The Hessian computed at the solution confirms Proposition~\ref{prop:const}(4). Without regularization its smallest
+eigenvalue is $\MCEVZERO$, i.e.\ zero up to rounding (the shift invariance). With $\lambda=10^{-3}$ it is $\MCEVLAM$, at least $\lambda$,
+so the minimizer is unique. The reference value $f^*$ is obtained with 6{,}000 iterations of Nesterov's method.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/multiclass.pdf}
+\caption{Softmax regression ($K=3$, $\lambda=10^{-3}$): convergence per pass over the data (left) and in time (right).}\label{fig:mc}
+\end{figure}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrr}\toprule
+Method & Passes to relative gap $10^{-6}$ & Time (s)\\\midrule
+\MCTABLE
+\bottomrule\end{tabular}
+
+\medskip
+\begin{tabular}{lrrr}\toprule
+True $\backslash$ predicted & low & medium & high\\\midrule
+\MCCONF
+\bottomrule\end{tabular}
+\caption{Softmax regression. Top: cost to reach a relative gap of $10^{-6}$. Bottom: confusion matrix on the test set.}\label{tab:mc}
+\end{table}
+
+Figure~\ref{fig:mc} and Table~\ref{tab:mc} show the same ranking as in the binary case. GD is slow, the line search helps, and Nesterov's
+method is the fastest first-order method. Stochastic methods give a usable classifier quickly (\MCADAM{} test accuracy after one epoch of
+Adam) but stall at low precision. The optimal model classifies \MCACC{} of the test deliveries correctly (majority baseline 33\%). Errors occur
+only between neighbouring classes, near the class boundaries.
+
+%======================================================================
+\section{Comparison: speed, precision and cost}\label{sec:compare}
+
+\begin{table}[h]\centering\footnotesize
+\begin{tabular}{llrrrr}\toprule
+Method & Cost / iteration & \hd{Passes\\to $10^{-6}$} & \hd{Time to\\$10^{-6}$ (s)} & \hd{Passes\\to $10^{-10}$} & \hd{Final\\rel.\ gap}\\\midrule
+\SUMTABLE
+\bottomrule\end{tabular}
+\caption{Ridge regression ($\Phi_{\text{int}}$, $\lambda=10^{-3}$): summary of all methods (relative gap). Stochastic methods were run for 10 epochs,
+deterministic ones until convergence; ``--'' means not reached.}\label{tab:summary}
+\end{table}
+
+Table~\ref{tab:summary} summarizes the comparison.
+\begin{itemize}
+\item \textbf{Precision.} Only full-gradient methods and Newton reach machine precision. Stochastic methods stop at a relative gap of
+$10^{-8}$--$10^{-5}$, depending on the step size, the batch size and the method.
+\item \textbf{Speed.} Acceleration divides the number of iterations by about $\sqrt\kappa$ at no extra cost per iteration. To reach a
+moderate precision ($10^{-6}$), stochastic methods with $b\le64$ need about one pass over the data or less, against 57 passes for Nesterov and 366 for GD.
+\item \textbf{Cost.} GD-type methods cost $O(nd)$ per iteration, stochastic methods $O(bd)$, and Newton $O(nd^2+d^3)$. Newton is the best
+choice here because $d\le19$, but it would be prohibitive in high dimension. Line search (LS) removes the need to know $L$, at the price of
+extra function evaluations.
+\item \textbf{Statistical relevance.} A relative gap of $10^{-6}$ already gives a test error far below any practical tolerance, so solving to
+machine precision brings nothing for prediction. The right method depends on the precision that is actually needed.
+\end{itemize}
+
+%======================================================================
+\section{Application to delivery decisions}\label{sec:app}
+
+The trained ridge model $\hat c$ ($\Phi_{\text{int}}$, $\lambda=10^{-3}$) is used to evaluate counterfactual decisions on the 15{,}000 test deliveries.
+New feature vectors are rebuilt with the same feature map and training scaler.
+
+\paragraph{Controllable levers.} Changing the vehicle type, the road type or the departure hour changes the predicted emission by less than
+0.01\% on average (\LEVERS). These levers cannot be optimized on this dataset, which is consistent with Section~\ref{sec:lasso}.
+
+\paragraph{Load consolidation (massification).} Two shipments $c_1,c_2$ on the same lane can be carried together if $c_1+c_2\le30$. The
+predicted saving is $\hat c(c_1)+\hat c(c_2)-\hat c(c_1+c_2)$. Over \NPAIRS{} simulated pairs, the median saving is \CONSMED\% (interquartile
+range \CONSIQR\%). Every trip has a fixed emission of $0.15$ per km on top of a load-proportional part, so the emission per unit transported
+falls from \PERUNITONE{} to \PERUNITTHIRTY{} per km between a load of 1 and a full load of 30 (Figure~\ref{fig:app}). Consolidating partial loads
+is by far the strongest lever, in line with the objective of filling vehicles close to 100\%.
+
+\paragraph{Low-traffic routes.} For a hypothetical alternative route with traffic reduced by $\delta$ and distance increased by a factor $1+x$,
+we compute by bisection the break-even detour $x^*$ solving $\hat c(d(1+x^*),t-\delta)=\hat c(d,t)$. Its median is \BEONE\%, \BETWO\% and
+\BETHREE\% for $\delta=0.1,0.2,0.3$: a less congested route pays off only if it is barely longer.
+
+\paragraph{Delay risk.} The brief also targets punctuality. A second ridge model (same $\lambda$, features $\Phi_{\text{raw}}$) predicts
+\texttt{delay\_risk} before departure. It is the same problem (P1) with another target, but much better conditioned ($\kappa=\DELAYKAPPA$):
+GD reaches a relative gap of $10^{-10}$ in \DELAYGD{} iterations and Nesterov in \DELAYNES{}, the other end of the spectrum from the
+interaction model of Section~\ref{sec:ridge}. The test RMSE is \DELAYRMSE{} (target standard deviation \DELAYSTD) and $R^2=\DELAYRTWO$.
+A Lasso fit keeps only three variables, with debiased coefficients \DELAYCOEF{}: the delay risk is again an exact formula,
+$70\,t+10\,\text{rain}+0.5\,\text{stops}$ (Figure~\ref{fig:delay}). Traffic is therefore the lever shared by both objectives. At equal
+distance, a route with $0.1$ less traffic changes the delay risk by \DELAYDT{} points (mean risk \DELAYMEAN) and the predicted emissions
+by \DELAYCO\%. Lower-traffic routes help both emissions and punctuality, as long as the detour stays below the break-even values above.
+
+\begin{figure}[h]
+\centering\includegraphics[width=.95\linewidth]{figures/delay.pdf}
+\caption{Delay-risk model. Left: GD and Nesterov on the well-conditioned ridge problem. Right: coefficients kept by the Lasso.}\label{fig:delay}
+\end{figure}
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/application.pdf}
+\caption{Model-based decisions on test deliveries. Left: predicted emission per unit of cargo and per km. Centre: saving from consolidating
+two shipments. Right: break-even detour for lower-traffic routes.}\label{fig:app}
+\end{figure}
+
+%======================================================================
+\section{From models to delivery decisions: costs, delays and CO$_2$}\label{sec:bc}
+
+The brief sets three objectives (lower costs, better punctuality, lower emissions) and lists levers (route planning, consolidation,
+packaging, forecasting, tracking). This section combines the emission model and the delay model into one decision-support layer.
+
+\paragraph{Cost model.} The dataset has no cost column, so we use an explicit cost per delivery,
+\[
+\text{cost}=p_{\text{fuel}}\,\frac{\mathrm{CO}_2}{e_{\text{fuel}}}+w\,\frac{\text{travel time}}{60},
+\]
+with the scenario assumptions of Table~\ref{tab:assump}. Under them, the mean cost of a test delivery is \BCCOST{}~€, of which \BCFUEL\%
+is fuel and \BCDRIVER\% driver time.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{llp{7.2cm}}\toprule
+Parameter & Value & Justification\\\midrule
+CO$_2$ unit & kg & undocumented in the data; about 0.3 per km, plausible for a light truck\\
+$e_{\text{fuel}}$ & 2.64 kg CO$_2$/L & combustion of one litre of diesel\\
+$p_{\text{fuel}}$ & 1.80 €/L & order of magnitude of the diesel price; varied in $[1.5,2.1]$\\
+$w$ & 25 €/h & order of magnitude of a driver's hourly cost; varied in $[20,35]$\\\bottomrule
+\end{tabular}
+\caption{Assumptions of the cost model (scenario values, not data).}\label{tab:assump}
+\end{table}
+
+\paragraph{Consolidation in euros.} Merging two loads on the same lane saves a whole trip, fuel and driver time, so the median saving is
+\BCCONSEUR{}~€ per pair (\BCCONSPCT\% of the cost), even more than the CO$_2$ saving (\CONSMED\%).
+
+\paragraph{Route planning: a real trade-off.} Table~\ref{tab:route} compares a lower-traffic alternative route with the current one.
+Less traffic also means less travel time, so in cost terms the alternative remains worthwhile for much longer detours than in CO$_2$
+terms. Between the two break-even detours (shaded in Figure~\ref{fig:bc}, from \BCCOTWO\% to \BCCOSTTWO\% for $\delta=0.2$) the
+alternative is \emph{cheaper but emits more}, so the planner has to weigh the objectives. This is exactly the role of a route-planning tool.
+The delay risk always improves, because it depends on traffic but not on distance.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrr}\toprule
+\hd{Traffic\\reduction $\delta$} & \hd{Break-even\\detour (CO$_2$)} & \hd{Break-even\\detour (cost)} & \hd{Change in delay\\risk (points)}\\\midrule
+\BCROUTE
+\bottomrule\end{tabular}
+\caption{Lower-traffic route alternatives on the test deliveries (medians of per-delivery break-even detours).}\label{tab:route}
+\end{table}
+
+\paragraph{Punctuality and customer communication.} Deliveries whose predicted delay risk exceeds the 90th percentile of the training
+set (\BCTHR) are flagged before departure: \BCFLAG\% of the test deliveries, with precision \BCPREC{} and recall \BCREC{} (the data are
+noise-free). These are the customers to inform in advance. A route with $0.1$ less traffic removes the flag for \BCUNFLAG\% of them.
+
+\paragraph{Robustness to the assumptions.} Table~\ref{tab:sens} varies both prices. The consolidation saving stays within \BCSENSCONS\%
+and the cost break-even detour within \BCSENSBE\%. Over this range the conclusions keep the same order: consolidation is always the
+strongest lever, and the cost break-even detour always exceeds the CO$_2$ one.
+
+\begin{figure}[h]
+\centering\includegraphics[width=\linewidth]{figures/brief_bc.pdf}
+\caption{Decision support. Left: mean change in CO$_2$ and cost of a route with $0.2$ less traffic as a function of its extra distance.
+Centre: cost saving per consolidated pair. Right: predicted delay risk and flagging threshold.}\label{fig:bc}
+\end{figure}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{rrrr}\toprule
+Fuel (€/L) & Driver (€/h) & Consolidation saving (cost) & Cost break-even detour ($\delta=0.2$)\\\midrule
+\BCSENS
+\bottomrule\end{tabular}
+\caption{Sensitivity of the conclusions to the price assumptions.}\label{tab:sens}
+\end{table}
+
+\paragraph{Coverage of the brief.} Table~\ref{tab:cover} maps each item of the brief to what the project does, and states what the data
+do not allow.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{p{5.2cm}p{9.3cm}}\toprule
+Brief item & Covered by\\\midrule
+Cost reduction (fuel, handling) & Cost model; consolidation and route choices evaluated in euros (this section)\\
+Performance (deadlines, delays) & Delay-risk model and pre-departure flag (Sections~\ref{sec:app}, \ref{sec:bc})\\
+Sustainability (CO$_2$) & Emission models (Sections~\ref{sec:ridge}--\ref{sec:lasso}); every decision evaluated in CO$_2$\\
+Route planning (DMS) & Lower-traffic alternatives with the CO$_2$ / cost / delay trade-off\\
+Consolidation, vehicle filling & Section~\ref{sec:app} and this section, in CO$_2$ and in euros\\
+Warehouse, packaging (no ``transport of air'') & Same mechanism as the fill rate: emission per unit falls as the load grows (Figure~\ref{fig:app})\\
+AI to anticipate peaks & \textbf{Not possible}: no dates in the data, and departure hours are uniformly distributed\\
+Real-time tracking, customer visibility & Partially: pre-departure delay flag; no real-time data available\\\bottomrule
+\end{tabular}
+\caption{Coverage of the delivery-optimization objectives and levers.}\label{tab:cover}
+\end{table}
+
+%======================================================================
+\section{Limitations and conclusion}\label{sec:concl}
+
+\paragraph{Limitations.} The dataset is evidently synthetic: emissions, travel time and delay risk are exact formulas without noise, units are
+not documented, and the recorded distances are inconsistent with the coordinates. Real data would include measurement noise, vehicle
+heterogeneity, capacities, time windows and costs. In particular, the absence of effect of vehicle and road type is a property of this file,
+not of real fleets. The cost model relies on assumed prices (tested over a range), and the data contain no dates or real-time
+information, so demand peaks and live tracking could not be studied. Wall-clock times depend on our NumPy implementation and on the machine. The counterfactual analyses rely on the model
+within the range of the training data, and the alternative routes are hypothetical.
+
+\paragraph{Conclusion.} Formulating emission prediction as convex optimization made it possible to predict and explain the behaviour of
+the algorithms:
+\begin{itemize}
+\item conditioning, controlled by standardization, feature design and $\ell_2$ regularization, determines the speed of first-order methods;
+\item acceleration gives the predicted $\sqrt\kappa$ speed-up, and Newton's method is unbeatable at this small dimension;
+\item stochastic methods are the fastest route to moderate precision, but they stall without decreasing steps;
+\item the $\ell_1$ penalty, solved with proximal methods, yields a sparse and interpretable model, here the exact data-generating formula;
+\item in the multiclass model, $\ell_2$ regularization is what makes the solution unique.
+\end{itemize}
+In terms of decisions, consolidating loads is the main lever, for both emissions and costs. Traffic drives emissions, delay risk
+and travel time, so lower-traffic routes always improve punctuality. Their effect on cost and CO$_2$ depends on the detour: between
+the two break-even detours they save money but emit more, a trade-off the planner has to arbitrate.
+Natural extensions are variance-reduced stochastic methods (SVRG, SAGA), quasi-Newton methods (L-BFGS) for higher-dimensional feature maps,
+and real telematics data with operational constraints.
+
+\begin{thebibliography}{99}
+\bibitem{mckinnon} A.~McKinnon. \emph{Decarbonizing Logistics: Distributing Goods in a Low-Carbon World}. Kogan Page, 2018.
+\bibitem{nesterov} Y.~Nesterov. \emph{Introductory Lectures on Convex Optimization: A Basic Course}. Springer, 2004.
+\bibitem{bottou} L.~Bottou, F.~E.~Curtis and J.~Nocedal. Optimization methods for large-scale machine learning. \emph{SIAM Review}, 60(2):223--311, 2018.
+\bibitem{wright} S.~J.~Wright and B.~Recht. \emph{Optimization for Data Analysis}. Cambridge University Press, 2022.
+\bibitem{nocedal} J.~Nocedal and S.~J.~Wright. \emph{Numerical Optimization}, 2nd ed. Springer, 2006.
+\bibitem{polyak} B.~T.~Polyak. Some methods of speeding up the convergence of iteration methods. \emph{USSR Computational Mathematics and Mathematical Physics}, 4(5):1--17, 1964.
+\bibitem{robbins} H.~Robbins and S.~Monro. A stochastic approximation method. \emph{Annals of Mathematical Statistics}, 22(3):400--407, 1951.
+\bibitem{adagrad} J.~Duchi, E.~Hazan and Y.~Singer. Adaptive subgradient methods for online learning and stochastic optimization. \emph{JMLR}, 12:2121--2159, 2011.
+\bibitem{adam} D.~P.~Kingma and J.~Ba. Adam: a method for stochastic optimization. \emph{ICLR}, 2015.
+\bibitem{fista} A.~Beck and M.~Teboulle. A fast iterative shrinkage-thresholding algorithm for linear inverse problems. \emph{SIAM Journal on Imaging Sciences}, 2(1):183--202, 2009.
+\bibitem{tibshirani} R.~Tibshirani. Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical Society B}, 58(1):267--288, 1996.
+\end{thebibliography}
+
+\end{document}
